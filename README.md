@@ -4,11 +4,11 @@ Atividade prática do bootcamp de Cibersegurança da DIO. A proposta era testar 
 
 ## O laboratório
 
-A atividade pedia duas máquinas virtuais, mas eu fiz tudo no meu celular: um Moto G84 com Kali NetHunter, ligado ao meu servidor em casa (Boshi) por Tailscale. O isolamento veio de contêineres descartáveis no servidor e de serviços rodando só em localhost no Kali. Todas as contas de teste eram descartáveis e foram apagadas no final. Nada foi testado em produção, e o Samba do servidor não foi alterado.
+A atividade pedia duas máquinas virtuais, mas eu fiz tudo no meu celular: um Moto G84 com Kali NetHunter, ligado a um servidor residencial com base de containers por Tailscale. O isolamento veio de contêineres descartáveis no servidor e de serviços rodando só em localhost no Kali. Todas as contas de teste eram descartáveis e foram apagadas no final.
 
 ## O que eu testei
 
-**SMB no Boshi.** Varri as portas com Nmap — a 445 estava aberta, com Samba — e enumerei os compartilhamentos anonimamente: apareceram os compartilhamentos e o usuário `nas`, mas o acesso anônimo ao conteúdo foi negado. O login da conta de teste funcionou com SMB3. O Medusa, por outro lado, não conseguiu negociar com o Samba: o modo automático retornou um erro que o módulo não reconhece, e o modo SMB2 falhou na negociação. Registrei isso como limitação da ferramenta nesse ambiente — não ativei SMB1 nem mudei nada no servidor para contornar.
+**SMB no Boshi.** Varri as portas com Nmap — a 445 estava aberta, com Samba — e enumerei os compartilhamentos anonimamente: apareceram os compartilhamentos e o usuário `nas`, mas o acesso anônimo ao conteúdo foi negado. O login da conta de teste funcionou com SMB3. O Medusa, por outro lado, não conseguiu negociar com o Samba: o modo automático retornou um erro que o módulo não reconhece, e o modo SMB2 falhou na negociação. Registrei isso como limitação da ferramenta nesse ambiente.
 
 **FTP no Kali.** Subi um vsftpd só em localhost, com uma conta descartável. O login manual funcionou, e o Medusa encontrou a credencial de teste. Depois desliguei o serviço e apaguei a conta, a lista de senhas e a configuração.
 
