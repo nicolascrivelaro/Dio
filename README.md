@@ -8,7 +8,7 @@ A atividade pedia duas máquinas virtuais, mas eu fiz tudo no meu celular: um Mo
 
 ## O que eu testei
 
-**SMB no Boshi.** Varri as portas com Nmap — a 445 estava aberta, com Samba — e enumerei os compartilhamentos anonimamente: apareceram os compartilhamentos e o usuário `nas`, mas o acesso anônimo ao conteúdo foi negado. O login da conta de teste funcionou com SMB3. O Medusa, por outro lado, não conseguiu negociar com o Samba: o modo automático retornou um erro que o módulo não reconhece, e o modo SMB2 falhou na negociação. Registrei isso como limitação da ferramenta nesse ambiente.
+**SMB no servidor.** Varri as portas com Nmap — a 445 estava aberta, com Samba — e enumerei os compartilhamentos anonimamente: apareceram os compartilhamentos e o usuário `nas`, mas o acesso anônimo ao conteúdo foi negado. O login da conta de teste funcionou com SMB3. O Medusa, por outro lado, não conseguiu negociar com o Samba: o modo automático retornou um erro que o módulo não reconhece, e o modo SMB2 falhou na negociação. Registrei isso como limitação da ferramenta nesse ambiente.
 
 **FTP no Kali.** Subi um vsftpd só em localhost, com uma conta descartável. O login manual funcionou, e o Medusa encontrou a credencial de teste. Depois desliguei o serviço e apaguei a conta, a lista de senhas e a configuração.
 
