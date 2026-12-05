@@ -1,67 +1,30 @@
-# Projeto DIO: testes de autenticação com Kali e Medusa
+# Projeto DIO — Testes de autenticação com Kali e Medusa
 
-Esta atividade prática demonstra reconhecimento de serviços e testes controlados de autenticação em ambientes de laboratório. Os testes serão feitos com contas descartáveis; não serão usadas senhas reais nem o painel do Pi-hole.
+Atividade prática do bootcamp de Cibersegurança da DIO. A proposta era testar autenticação por força bruta em três cenários — SMB, FTP e um formulário web (DVWA) — e depois mostrar o que impede esse tipo de ataque de funcionar.
 
-## Ambiente
+## O laboratório
 
-Kali Linux NetHunter no Moto G84 (ARM64), conectado ao servidor de laboratório Boshi por Tailscale. Segundo o ambiente informado, Nmap, Medusa e ferramentas SMB já estão instalados.
+A atividade pedia duas máquinas virtuais, mas eu fiz tudo no meu celular: um Moto G84 com Kali NetHunter, ligado ao meu servidor em casa (Boshi) por Tailscale. O isolamento veio de contêineres descartáveis no servidor e de serviços rodando só em localhost no Kali. Todas as contas de teste eram descartáveis e foram apagadas no final. Nada foi testado em produção, e o Samba do servidor não foi alterado.
 
-## Etapas e checkpoint — 02/12/2026
+## O que eu testei
 
-- Reconhecimento Nmap e enumeração SMB: concluídos conforme resultados registrados.
-- Login da conta descartável `dio_lab`: confirmado com `smbclient -m SMB3`; acesso a `dados` continua restrito à conta `nas`.
-- Medusa `smbnt`: não concluiu. A negociação automática retorna código desconhecido e o modo SMB2 falha na negociação, embora o servidor aceite SMB2_02–SMB3. Sem resultado Medusa válido.
-- A conta `dio_lab` permanece no contêiner Samba; nenhuma configuração do serviço foi alterada. Remoção da conta e limpeza de `/tmp/dio-medusa-smb.txt` no Kali estão pendentes.
-- Próximo passo: retomar com a limpeza das credenciais temporárias e preparar FTP isolado, sem instalar serviço no Boshi. DVWA e mitigação seguem pendentes.
+**SMB no Boshi.** Varri as portas com Nmap — a 445 estava aberta, com Samba — e enumerei os compartilhamentos anonimamente: apareceram os compartilhamentos e o usuário `nas`, mas o acesso anônimo ao conteúdo foi negado. O login da conta de teste funcionou com SMB3. O Medusa, por outro lado, não conseguiu negociar com o Samba: o modo automático retornou um erro que o módulo não reconhece, e o modo SMB2 falhou na negociação. Registrei isso como limitação da ferramenta nesse ambiente — não ativei SMB1 nem mudei nada no servidor para contornar.
 
-O repositório guarda comandos e resultados. As saídas compartilhadas até agora foram transcritas; não há capturas ou arquivos brutos em `evidencias/`.
+**FTP no Kali.** Subi um vsftpd só em localhost, com uma conta descartável. O login manual funcionou, e o Medusa encontrou a credencial de teste. Depois desliguei o serviço e apaguei a conta, a lista de senhas e a configuração.
 
-## Atualizacao - 04/12/2026
+**DVWA, o formulário web.** Instalei o DVWA no Kali (MariaDB, nginx na porta 42001) e testei o módulo web-form do Medusa no formulário de Brute Force. Com senhas inválidas, ele processou as tentativas sem encontrar nada — era o esperado. Depois validei a detecção com a credencial válida: no nível Low, o Medusa encontrou a credencial e retornou ACCOUNT FOUND.
 
-- Etapa SMB encerrada: conta dio_lab removida, lista temporaria apagada, evidencias brutas salvas em evidencias/.
-- Proximo passo: preparar FTP isolado, sem instalar servico no Boshi.
-- Fase FTP em montagem: vsftpd local no Kali (localhost), conta descartavel criada; teste pendente para o estudante rodar.
-- FTP: teste automatizado com Medusa concluido com sucesso (04/12); limpeza do FTP pendente.
-- FTP: etapa encerrada e limpa (04/12).
-- DVWA: acesso HTTP local e pela WLAN verificado; o PC `.191` ja recebeu `/login.php` com HTTP 200. Usar explicitamente `http://192.168.2.187:42001`; detalhes e causa das falhas anteriores em `resultados.txt`.
+## A mitigação
 
-## Estado atual — 05/12/2026
+Mudei o DVWA para o nível Impossible e tentei entrar com a senha errada. O formulário recusou e avisou que a conta pode ser bloqueada após falhas consecutivas, pedindo para aguardar 15 minutos. É o bloqueio por tentativas que faltava no nível Low: no código do Impossible, a conta trava depois de 3 falhas e só libera depois de 15 minutos.
 
-### Escopo da atividade
+## O que ficou
 
-A atividade pede: força bruta em FTP, tentativas automatizadas em formulário web (DVWA), password spraying em SMB com enumeração de usuários, wordlists simples, validação de acessos, recomendações de mitigação, documentação em README e publicação de repositório público no GitHub.
+- SMB: enumeração e login confirmados; o teste com Medusa ficou inconclusivo por limitação da ferramenta.
+- FTP: credencial de teste encontrada pelo Medusa.
+- DVWA: detecção validada no nível Low e bloqueio demonstrado no nível Impossible.
+- Além do bloqueio, que foi demonstrado, as outras mitigações recomendadas são senhas fortes e únicas, MFA, monitoramento de logs, restrição de serviços por firewall e preferência por SFTP/SSH em vez de FTP.
 
-### Adaptação do laboratório
+## Evidências
 
-O enunciado permite adaptar o laboratório à realidade do aluno. O projeto foi feito no Moto G84, Android 17, com Termux e Kali NetHunter ARM64 em chroot, sem VirtualBox e sem duas VMs. Não foram usadas VMs: o isolamento veio de contêineres descartáveis no Boshi (SMB) e do chroot do Kali com serviços em localhost (FTP e DVWA).
-
-### O que foi executado
-
-- Reconhecimento Nmap e enumeração SMB no Boshi; evidências brutas em `evidencias/`.
-- Teste FTP com Medusa em localhost (127.0.0.1:21), com conta descartável; evidência redigida em `evidencias/`.
-- DVWA instalado e iniciado no Kali (MariaDB, nginx na porta 42001, PHP 8.4); formulário Brute Force inspecionado manualmente; módulo web-form do Medusa consultado e testado com senhas inválidas, com validação independente da detecção de sucesso (ACCOUNT FOUND para a credencial válida no nível Low) e validação final no nível Impossible.
-
-### O que teve sucesso confirmado
-
-- Enumeração SMB anônima (compartilhamentos e usuário listados; acesso anônimo ao conteúdo negado).
-- Autenticação SMB da conta de laboratório confirmada com smbclient em SMB3.
-- Autenticação FTP manual (230 Login successful) e teste automatizado com Medusa (ACCOUNT FOUND) — credencial de laboratório identificada, sem registro do valor da senha.
-- DVWA acessível em http://127.0.0.1:42001 e pela WLAN; login manual validado; resposta de falha do formulário identificada.
-- Detecção de sucesso do módulo web-form validada (ACCOUNT FOUND para a credencial válida no nível Low).
-- Mitigação demonstrada no nível Impossible (bloqueio após falhas consecutivas, com orientação de aguardar 15 minutos).
-
-### O que foi tentado, mas não concluiu
-
-- Medusa `smbnt`: negociação SMB não concluída; resultado inconclusivo, registrado como limitação da ferramenta neste ambiente.
-
-### Mitigações (uma demonstrada; demais, recomendações não implementadas)
-
-Bloqueio temporário após falhas consecutivas demonstrado no nível Impossible do DVWA (ver `resultados.txt` e `evidencias/dvwa-impossible-mitigacao-2026-12-05.png`). Demais recomendações em `resultados.txt`: senhas fortes e únicas, limitação de tentativas, MFA, monitoramento de logs, desativação de serviços desnecessários, restrição de FTP/SMB por firewall, preferência por SFTP/SSH, consultas parametrizadas e proteção CSRF em aplicações web, e hash de senhas com salt e custo apropriado (não MD5).
-
-### Correção ao checkpoint de 02/12
-
-As saídas brutas passaram a existir em `evidencias/`: nmap-recon-2026-12-04.txt, smb-enum-2026-12-04.txt, ftp-validacao-2026-12-04.txt e medusa-ftp-2026-12-04.txt (este último com a senha de teste redigida). Também em `evidencias/`: capturas do DVWA de 05/12/2026 (mitigação no nível Impossible, confirmação do nível, logins válido e inválido no Low e códigos-fonte dos níveis Low e Impossible).
-
-### Pendente
-
-- Finalizar a documentação e publicar o repositório público no GitHub (no final, com a conta do estudante).
+Tudo o que foi registrado está em `evidencias/`: as saídas do Nmap e da enumeração SMB, as validações do FTP e as capturas do DVWA (o nível Impossible, os logins no nível Low e o código-fonte dos dois níveis). Os detalhes de cada teste estão em `resultados.txt`, e os comandos usados em `comandos.txt`.
