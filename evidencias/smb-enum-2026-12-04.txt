@@ -1,0 +1,15 @@
+=== smbclient -L (anonimo) ===
+do_connect: Connection to 100.122.96.108 failed (Error NT_STATUS_CONNECTION_REFUSED)
+
+	Sharename       Type      Comment
+	---------       ----      -------
+	dados           Disk      
+	IPC$            IPC       IPC Service (Docker Samba Server)
+Reconnecting with SMB1 for workgroup listing.
+Unable to connect with SMB1 -- no workgroup available
+
+=== rpcclient enumdomusers ===
+user:[nas] rid:[0x3e8]
+
+=== smbclient dados (anonimo) ===
+tree connect failed: NT_STATUS_ACCESS_DENIED

@@ -1,0 +1,246 @@
+Resultados informados pelo estudante
+
+Reconhecimento Nmap
+
+Comando: nmap -sT -sV -Pn -p 21,22,80,139,445,8080 100.122.96.108
+
+- 21/tcp: fechada; FTP não está ativo no Boshi.
+- 22/tcp: aberta; Dropbear SSH. Não será alvo de teste de senha.
+- 80/tcp: aberta; identificada como WebDAV/Pi-hole. GET retornou 403 e OPTIONS 200, anunciando métodos WebDAV. Isso não confirma que todos os métodos estejam permitidos. O Pi-hole real não será alvo.
+- 139/tcp: fechada.
+- 445/tcp: aberta; Samba.
+- 8080/tcp: fechada.
+
+SMB
+
+- `smbclient -L //100.122.96.108 -N` listou `dados` e `IPC$`. A tentativa posterior de listagem do grupo de trabalho usando SMB1 falhou; a listagem inicial dos compartilhamentos funcionou.
+- `rpcclient -U "" -N 100.122.96.108 -c enumdomusers` revelou o usuário `nas`, RID 0x3e8 (1000).
+- `smbclient //100.122.96.108/dados -N -c 'ls'` retornou `NT_STATUS_ACCESS_DENIED`: não foi demonstrada leitura anônima dos arquivos.
+
+Conclusão até agora
+
+A enumeração anônima revela nomes de compartilhamentos e um usuário, mas o acesso anônimo ao conteúdo de `dados` foi negado. O teste Medusa SMB ainda não foi realizado. Não usar `nas` como alvo.
+
+Conta SMB de laboratório
+
+- Em 2026-12-02 foi criada a conta temporária `dio_lab` no contêiner Samba, com usuário de sistema sem shell de login e senha cadastrada interativamente no Samba. A senha não foi salva neste repositório.
+- Verificação: `pdbedit` listou `dio_lab`; o contêiner continuou `healthy`; `valid users = nas` permaneceu inalterado. A conta de laboratório não recebeu acesso ao compartilhamento `dados`. Nenhuma configuração do Samba ou diretório de dados foi alterado.
+- Remoção após o teste: apagar a conta do banco Samba e remover o usuário Linux, conforme `comandos.txt`.
+
+Tentativa de Medusa SMB — 02/12/2026
+
+- O comando não chegou a executar o teste. A linha do caminho `/tmp/dio-medusa-smb.txt` foi dividida durante a colagem; em seguida, `-M smbnt` também ficou separado do comando Medusa.
+- Na última tentativa, geração da lista e chamada do Medusa foram coladas como uma única linha sem `&&` ou separador. O shell executou somente `printf` e redirecionou seus argumentos para o arquivo.
+- Portanto, não há resultado de autenticação nem evidência do teste ainda. Apagar o arquivo temporário possivelmente malformado e repetir os comandos em linhas separadas.
+
+Primeira execução do Medusa SMB — 02/12/2026
+
+- Comando executado no Kali contra somente `dio_lab`, com duas senhas de teste na lista.
+- O módulo mostrou `Unknown security mode request: 00` e avisou que prosseguiria em modo de senha criptografada. Em seguida, exibiu `ACCOUNT FOUND` para a primeira candidata, mas terminou essa linha com `[ERROR (0xFFFFFF:UNKNOWN_ERROR_CODE)]`; a saída não mostra que a segunda candidata tenha sido testada.
+- **Conclusão:** resultado inconclusivo, não evidência de senha válida. O código upstream do módulo `smbnt` classifica respostas SMB que não reconhece como erro; a versão upstream consultada pode não ser idêntica ao binário do Kali. Confirmar primeiro a credencial com `smbclient` e então avaliar se o modo SMB2 do Medusa funciona.
+
+Verificação de senha com smbclient — 02/12/2026
+
+- No Kali, `smbclient -L //100.122.96.108 -U dio_lab` terminou com `NT_STATUS_CONNECTION_DISCONNECTED`; isso não identifica sozinho se houve erro de senha ou desconexão na negociação.
+- Verificação separada feita pelo agente dentro do contêiner Samba: `smbclient -L //127.0.0.1 -U dio_lab`, com senha digitada no prompt, autenticou e listou `dados` e `IPC$`. A mensagem final foi `SMB1 disabled -- no workgroup available`, coerente com falha somente da consulta legada ao grupo de trabalho.
+- No Kali, a consulta padrão repetiu `NT_STATUS_CONNECTION_DISCONNECTED`. Com `smbclient -m SMB3 -L //100.122.96.108 -U dio_lab`, a listagem remota de `dados` e `IPC$` funcionou. A tentativa subsequente de workgroup via SMB1 retornou `NT_STATUS_CONNECTION_REFUSED`, como já ocorrera na enumeração inicial. A autenticação remota da conta de laboratório foi confirmada; SMB1 não está disponível para a consulta legada de workgroup.
+
+Tentativa Medusa forçando SMB2 — 02/12/2026
+
+- Comando executado no Kali: `medusa -h 100.122.96.108 -u dio_lab -P /tmp/dio-medusa-smb.txt -M smbnt -m MODE:SMB2`.
+- Resultado: `SMBv2 protocol negotiation failed with host: 100.122.96.108`. O módulo falhou antes de validar qualquer senha.
+- Verificação somente de leitura no Boshi: Samba 4.23.8, configuração efetiva `server min protocol = SMB2_02` e `server max protocol = SMB3`; contêiner saudável. O cliente `smbclient` com SMB3 autenticou e listou os compartilhamentos.
+- **Conclusão:** o módulo `smbnt` disponível no Kali não negociou com o Samba do Boshi; não houve teste Medusa SMB concluído. Não habilitar SMB1 nem alterar o Samba de produção para contornar a limitação. Resultado registrado como limitação de compatibilidade da ferramenta neste ambiente.
+
+Pendente
+
+Concluir SMB documentando a limitação do Medusa e a autenticação confirmada pelo `smbclient`; seguir para o ambiente FTP isolado. DVWA, mitigação e comparação também estão pendentes.
+
+Nota: estes resultados foram relatados pelo estudante; as saídas brutas ainda não foram salvas em `evidencias/`.
+
+
+Checkpoint — 02/12/2026
+
+- Reconhecimento e enumeração SMB registrados. A autenticação da conta `dio_lab` foi confirmada pelo cliente SMB em SMB3; o retorno SMB1 de workgroup é apenas falha da consulta legada.
+- Medusa `smbnt` não completou autenticação: modo automático retornou erro de código desconhecido e modo SMB2 falhou antes do teste de senha. Não habilitar SMB1 nem modificar o Samba do Boshi para contornar a limitação.
+- A conta temporária `dio_lab` continua ativa no contêiner Samba, sem acesso permitido à share `dados`; remoção ainda pendente. O arquivo de lista temporária `/tmp/dio-medusa-smb.txt` pode permanecer no Kali e deve ser apagado antes de encerrar a etapa. Nenhuma senha foi registrada aqui.
+- Próximo passo: limpar conta/lista temporárias ao retomar e avaliar FTP isolado no NetHunter; depois DVWA, mitigações e conclusão.
+
+Limpeza - 04/12/2026
+
+- Conta dio_lab removida do banco Samba e usuario Linux removido do conteiner; Samba segue healthy; valid users = nas inalterado.
+- Lista temporaria /tmp/dio-medusa-smb.txt apagada do Kali.
+
+Evidencias brutas - 04/12/2026
+
+- Reconhecimento Nmap e enumeracao SMB refeitos apos a limpeza e salvos como saida bruta em evidencias/ (nmap-recon-2026-12-04.txt e smb-enum-2026-12-04.txt).
+- Resultados iguais aos de 02/12: portas e servicos inalterados; acesso anonimo ao dados segue negado; usuario nas segue listado.
+
+Fase FTP - montagem (04/12/2026)
+
+- Adaptacao: sem VMs no telefone; FTP isolado no proprio chroot do Kali (localhost), em vez de maquina vitima separada.
+- Servidor: vsftpd instalado no chroot do Kali e rodando apenas em 127.0.0.1, porta 21; acesso anonimo desativado.
+- Conta de teste: conta descartavel criada no chroot, sem shell, com um arquivo de teste no home; lista de senhas de teste em /tmp no chroot (3 entradas, sem senhas reais).
+- Status: teste de autenticacao pendente - sera executado pelo estudante e o resultado sera registrado aqui.
+- Limpeza pendente: parar o vsftpd, remover a conta de teste e apagar a lista.
+
+FTP isolado - 04/12/2026
+
+- Ambiente: Kali NetHunter ARM64 - Kali GNU/Linux 2026.3.
+- Servidor: vsftpd.
+- Endereco de escuta: 127.0.0.1:21.
+- Login anonimo: desativado.
+- Autenticacao local: habilitada.
+- Escrita: desativada.
+- Usuario de laboratorio: dio_ftp.
+- Lista de laboratorio: /tmp/dio-ftp-list.txt.
+- Medusa: instalado em /usr/bin/medusa.
+- Script de diagnostico: /tmp/ftp-state.sh.
+- Script de verificacao: /tmp/ftp-medusa.sh.
+- Conectividade TCP local: confirmada (porta 21 aberta).
+- Autenticacao FTP: ainda nao validada.
+- Observacao: PAM utiliza pam_shells.so, enquanto dio_ftp possui /usr/sbin/nologin, nao listado em /etc/shells.
+- Nenhuma tentativa automatizada de senha foi executada.
+
+Conclusao
+
+O ambiente FTP isolado foi preparado e sua disponibilidade local foi confirmada. A validacao de autenticacao permanece pendente. Nenhuma configuracao do Boshi foi alterada nesta etapa.
+
+FTP - Autenticacao validada (04/12/2026)
+
+- Servidor: vsftpd
+- Alvo: 127.0.0.1:21
+- Usuario: dio_ftp
+- Resultado: 230 Login successful
+- Diretorio inicial: /home/dio_ftp
+- Arquivo encontrado: teste.txt
+- PAM: ajuste aplicado em /etc/shells
+- Autenticacao manual via Python: sucesso
+- Medusa: instalado em /usr/bin/medusa
+- Proxima etapa: teste automatizado controlado com Medusa.
+
+FTP - Teste automatizado com Medusa (04/12/2026)
+
+Ambiente
+
+- Sistema: Kali GNU/Linux Rolling 2026.3
+- Servidor: vsftpd
+- Alvo: 127.0.0.1:21
+- Usuario: dio_ftp
+- Ferramenta: Medusa 2.3
+- Modulo: FTP
+
+Resultado
+
+- Autenticacao manual: sucesso.
+- Teste automatizado: sucesso.
+- Resultado do Medusa: ACCOUNT FOUND.
+- Credencial valida identificada na lista de laboratorio.
+- Execucao interrompida apos encontrar a credencial valida (-f).
+
+Evidencia
+
+- evidencias/ftp-validacao-2026-12-04.txt
+- evidencias/medusa-ftp-2026-12-04.txt
+
+Conclusao
+
+O teste demonstrou que o Medusa conseguiu identificar uma credencial valida no servico FTP isolado. O ambiente permaneceu restrito ao endereco de loopback 127.0.0.1, utilizando uma conta descartavel e uma lista de teste controlada.
+
+FTP - Limpeza (04/12/2026)
+
+- vsftpd parado; porta 21 fechada.
+- Usuario dio_ftp removido (com diretorio home).
+- Lista /tmp/dio-ftp-list.txt apagada; configuracao /etc/vsftpd.conf removida.
+- /etc/shells restaurado (linha /usr/sbin/nologin removida).
+- Evidencia medusa-ftp-2026-12-04.txt redigida (senha substituida por [REDACTED]).
+
+DVWA - Estado da instalacao (04/12/2026)
+
+- Pacotes instalados no Kali: dvwa 2.5, mariadb-server 11.8.9, nginx 1.30.6, php8.4 (cli, fpm, mysql, gd).
+- Servico: dvwa-start existe (porta 42001, via nginx); dvwa-stop existe.
+- Banco: MariaDB instalado, mas o diretorio /var/lib/mysql nao existe - banco ainda nao inicializado; nenhum processo mariadbd/mysqld rodando.
+- Config: /etc/dvwa/config/config.inc.php existe; /etc/dvwa/nginx.conf e vhost presentes.
+- Proximo passo: inicializar o banco MariaDB, subir o servico com dvwa-start e completar a configuracao inicial no navegador (login padrao e criacao do banco DVWA).
+
+DVWA - Acesso pela WLAN (04/12/2026)
+
+- Verificacao no Moto G84: `wlan0` esta em `192.168.2.187/24`; Nginx escuta em `0.0.0.0:42001` e a configuracao passa em `nginx -t`.
+- PHP-FPM 8.4 tem workers do pool `www-42001` ativos. Testes HTTP para `/` retornam 302 para `login.php`; `/login.php` retorna 200 tanto em `127.0.0.1:42001` quanto em `192.168.2.187:42001`.
+- Nesta verificacao, o processo `mariadbd` tambem estava ativo; isso atualiza o snapshot anterior, que registrava MariaDB parado. Inicializacao/persistencia do banco nao foi investigada aqui.
+- Evidencia do acesso do PC `192.168.2.191` no log do Nginx: `/login.php` retornou 200 em requisicoes recentes. O firewall Android mostra politica INPUT ACCEPT; os pedidos do PC chegam ao Nginx.
+- Causas das falhas anteriores visiveis no log: pedido antigo para o IP `.184` foi negado pela regra de acesso em vigor naquele momento (403); tentativas TLS/HTTPS na porta configurada para HTTP retornaram 400. A configuracao atual do vhost permite `127.0.0.1` e `192.168.2.0/24` nas rotas `/` e PHP.
+- Nenhuma configuracao foi alterada nesta verificacao: o estado atual ja atende ao acesso pela WLAN.
+- Proximo passo: abrir `http://192.168.2.187:42001` explicitamente com `http://`. Se o navegador insistir em HTTPS, desativar a atualizacao automatica para HTTPS para esse endereco.
+
+DVWA - Instalação e configuração (04/12/2026)
+
+- Pacotes: dvwa 2.5, MariaDB 11.8.9, nginx 1.30.6, PHP 8.4.
+- O chroot não usa systemd; os serviços foram iniciados manualmente.
+- Diretório temporário corrigido no chroot (/tmp com permissões adequadas e variáveis de ambiente ajustadas).
+- Banco MariaDB inicializado; banco dvwa criado com usuário de aplicação dedicado (senha de laboratório, não registrada aqui).
+- Configuração do DVWA: banco dvwa, host 127.0.0.1, porta 3306, nível de segurança padrão inicialmente configurado como impossible.
+- Nginx na porta 42001, raiz do DVWA, socket PHP-FPM dedicado; vhost permite 127.0.0.1 e a rede 192.168.2.0/24.
+- Serviços iniciados manualmente (PHP-FPM e nginx com a configuração do DVWA).
+- Aplicação acessada em http://127.0.0.1:42001; banco criado pelo setup.php e dashboard aberto normalmente.
+- Acesso pela WLAN também verificado (ver seção "DVWA - Acesso pela WLAN").
+
+DVWA - Teste manual do formulário Brute Force (04/12/2026)
+
+- Módulo Brute Force aberto no DVWA.
+- Validado manualmente que a credencial correta de administrador permite acesso (senha de laboratório, não registrada aqui).
+- Senha inválida retornou "Username and/or password incorrect."
+- Nível Low utilizado durante a inspeção do formulário.
+- No código do nível Low, a consulta SQL concatena diretamente os valores recebidos (usuário e senha com hash MD5). Observação registrada como análise do código do DVWA, não como exploração de SQL Injection realizada.
+
+DVWA - Medusa, módulo web-form (04/12/2026)
+
+- Medusa 2.3 possui os módulos http e web-form; o módulo usado foi web-form.
+- Opções consultadas: FORM (caminho do formulário), DENY-SIGNAL (texto de falha), CUSTOM-HEADER (para cookies de sessão), FORM-DATA (método e campos).
+- Formulário observado em /vulnerabilities/brute/, com parâmetros username, password e Login, via GET.
+- Wordlist pequena criada com duas senhas deliberadamente inválidas (conteúdo não registrado aqui).
+- A sessão de teste foi autenticada separadamente do navegador; o login web usa token CSRF. Nenhum cookie de sessão ou token foi publicado ou copiado para a documentação.
+- Sessão autenticada confirmada, com nível de segurança low para essa sessão.
+- Teste manual com senha inválida retornou "Username and/or password incorrect."; HTTP 200 é o comportamento normal da página mesmo quando a autenticação falha — a indicação de falha está no corpo da resposta.
+- O Medusa processou as duas entradas (ACCOUNT CHECK para ambas); não apareceu ACCOUNT FOUND, o que era esperado porque as duas senhas eram inválidas.
+- Conclusão: as tentativas foram processadas, mas isso não validava, por si só, a detecção de uma credencial válida pelo módulo. A detecção de sucesso foi validada de forma independente em 05/12/2026 — ver seção "DVWA - Validacao da deteccao de sucesso (web-form)" abaixo.
+
+Mitigações (uma demonstrada; demais, recomendações não implementadas)
+
+- Demonstrada em 05/12/2026: limitação de tentativas e bloqueio temporário após falhas consecutivas — nível Impossible do DVWA (3 falhas, bloqueio de 15 minutos); tentativa manual com senha incorreta exibiu a mensagem de possível bloqueio; captura em evidencias/dvwa-impossible-mitigacao-2026-12-05.png.
+- Usar senhas fortes, únicas e não reutilizadas.
+- Aplicar limitação de tentativas e bloqueio temporário progressivo.
+- Implementar MFA quando disponível.
+- Monitorar logs e alertar sobre falhas repetidas de autenticação.
+- Desabilitar serviços e contas desnecessários.
+- Restringir FTP/SMB por firewall e permitir acesso somente a redes confiáveis.
+- Preferir SFTP/SSH em vez de FTP sem criptografia.
+- Manter sistemas e serviços atualizados.
+- Em aplicações web, usar consultas parametrizadas, proteção CSRF e controles de sessão.
+- Evitar armazenar senhas com MD5; usar funções próprias para hash de senhas, com salt e custo apropriado.
+
+Conclusão e estado atual — 05/12/2026
+
+- Executado: reconhecimento Nmap, enumeração SMB, teste FTP com Medusa, instalação e inspeção do DVWA, consulta e teste do módulo web-form com senhas inválidas, validação independente da detecção de sucesso do web-form e validação final do DVWA no nível Impossible.
+- Sucesso confirmado: enumeração SMB anônima; autenticação SMB com smbclient em SMB3; autenticação FTP manual e automatizada; DVWA acessível localmente e pela WLAN, com login manual validado e resposta de falha identificada; detecção de sucesso do módulo web-form validada (ACCOUNT FOUND para a credencial válida no nível Low); mitigação demonstrada no nível Impossible (bloqueio após falhas consecutivas, com orientação de aguardar 15 minutos).
+- Tentado, mas não concluído: Medusa smbnt (falha de negociação, inconclusivo).
+- Mitigações: bloqueio temporário após falhas consecutivas demonstrado no nível Impossible do DVWA; demais recomendações não implementadas — ver seção "Mitigações" acima.
+- Pendente: finalização da documentação e publicação do repositório público no GitHub.
+
+DVWA - Validacao da deteccao de sucesso (web-form) - 05/12/2026
+
+- Sessao autenticada no DVWA confirmada antes do teste.
+- Lista de teste com a credencial valida do administrador.
+- Medusa web-form retornou ACCOUNT FOUND para o usuario admin (HOST 127.0.0.1, porta 42001).
+- Sinal de falha usado: mensagem de usuario/senha incorretos na resposta; ausencia do sinal indicou sucesso.
+- Resultado relatado pelo estudante; sem arquivo de saida bruta em evidencias/ para esta execucao.
+- Status: deteccao de sucesso do modulo web-form validada de forma independente.
+
+DVWA - Validacao final (05/12/2026)
+
+- Nivel Low: o Medusa identificou corretamente a credencial valida admin/password, retornando ACCOUNT FOUND.
+- Nivel alterado para Impossible; alteracao confirmada visualmente.
+- Tentativa manual com senha incorreta no nivel Impossible: o formulario recusou a autenticacao e exibiu mensagem sobre possivel bloqueio da conta apos falhas consecutivas, com orientacao de aguardar 15 minutos.
+- Captura da validacao: evidencias/dvwa-impossible-mitigacao-2026-12-05.png (formulario Brute Force no nivel Impossible com a mensagem de bloqueio por 15 minutos, 05/12/2026 12:30).
+- Status: validacao final do DVWA concluida; mitigacao demonstrada pelo comportamento do nivel Impossible.
+- Capturas salvas em evidencias/: dvwa-security-impossible, dvwa-brute-low-login-valido, dvwa-brute-low-login-invalido, dvwa-brute-impossible-source e dvwa-brute-low-source (05/12/2026). Nao salvas por redundancia: confirmacao do nivel Low (nivel visivel no rodape das capturas do login), comparacao de codigo High/Medium/Low e pagina inicial logado como admin.

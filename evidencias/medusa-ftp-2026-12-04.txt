@@ -1,0 +1,4 @@
+# Medusa v.2.3 (2026-12-04 21:22:10)
+# medusa -h 127.0.0.1 -u dio_ftp -P /tmp/dio-ftp-list.txt -M ftp -f -v 6 -O /sdcard/Documents/Obsidian/Nicolas/02-Projetos/dio-medusa/evidencias/medusa-ftp-2026-12-04.txt 
+2026-12-04 21:22:13 ACCOUNT FOUND: [ftp] Host: 127.0.0.1 User: dio_ftp Password: [REDACTED] [SUCCESS]
+# Medusa has finished (2026-12-04 21:22:13).

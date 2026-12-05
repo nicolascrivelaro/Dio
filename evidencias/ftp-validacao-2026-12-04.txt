@@ -1,0 +1,15 @@
+=== FTP LAB - 04/12/2026 ===
+Modulo Medusa:
+    + ftp.mod : Brute force module for FTP/FTPS sessions : version 2.1
+
+Servidor:
+30501 vsftpd /etc/vsftpd.conf
+
+Usuario:
+uid=1000(dio_ftp) gid=1000(dio_ftp) groups=1000(dio_ftp)
+
+Autenticacao manual:
+230 Login successful
+
+Diretorio: /home/dio_ftp
+Arquivo: teste.txt

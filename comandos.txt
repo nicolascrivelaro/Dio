@@ -1,0 +1,104 @@
+Comandos já executados (Kali)
+
+# Reconhece as portas selecionadas no Boshi.
+nmap -sT -sV -Pn -p 21,22,80,139,445,8080 100.122.96.108
+
+# Lista compartilhamentos SMB sem credenciais.
+smbclient -L //100.122.96.108 -N
+
+# Enumera usuários SMB anonimamente.
+rpcclient -U "" -N 100.122.96.108 -c enumdomusers
+
+# Confere se o compartilhamento dados permite listagem anônima.
+smbclient //100.122.96.108/dados -N -c 'ls'
+
+Comando planejado (Kali; ainda não executar)
+
+# Após preparar e autorizar uma conta descartável, testar uma lista pequena.
+# Não usar a conta real nas nem qualquer senha real.
+medusa -h 100.122.96.108 -u USUARIO_DE_LAB -P LISTA_PEQUENA_DE_LAB -M smbnt
+
+Os testes FTP e web serão adicionados quando os ambientes isolados estiverem preparados.
+
+
+Conta temporária SMB (executado no Boshi via SSH)
+
+# Cria usuário sem shell de login; não cria diretório pessoal.
+docker exec samba useradd -M -s /usr/sbin/nologin -r dio_lab
+
+# Registra a conta no Samba; a senha foi digitada interativamente e não foi salva aqui.
+docker exec -it samba smbpasswd -a dio_lab
+
+# Remoção, depois da atividade, dentro do Boshi.
+docker exec samba smbpasswd -x dio_lab
+docker exec samba userdel dio_lab
+
+
+Tentativa de teste Medusa em 2026-12-02: falhou na colagem/interpretação do shell; nenhuma autenticação foi testada. Apagar a lista temporária malformada antes de repetir.
+
+
+Primeira tentativa Medusa SMB (executada em 2026-12-02)
+
+# Resultado ambíguo: ACCOUNT FOUND junto com UNKNOWN_ERROR_CODE; não considerar sucesso.
+medusa -h 100.122.96.108 -u dio_lab -P /tmp/dio-medusa-smb.txt -M smbnt
+
+# Próxima verificação: smbclient solicita a senha interativamente.
+smbclient -L //100.122.96.108 -U dio_lab
+
+
+# Diagnóstico pendente no Kali: força SMB3 para evitar negociação legada automática.
+smbclient -m SMB3 -L //100.122.96.108 -U dio_lab
+
+
+# Executado no Kali: força SMB3; listou dados e IPC$. A etapa de workgroup tentou SMB1 e falhou.
+smbclient -m SMB3 -L //100.122.96.108 -U dio_lab
+
+# Próximo teste Medusa: forçar SMB2 conforme o módulo smbnt.
+medusa -h 100.122.96.108 -u dio_lab -P /tmp/dio-medusa-smb.txt -M smbnt -m MODE:SMB2
+
+
+# Executado no Kali: falhou durante negociação SMB2, antes de testar senha.
+medusa -h 100.122.96.108 -u dio_lab -P /tmp/dio-medusa-smb.txt -M smbnt -m MODE:SMB2
+
+DVWA — instalação e inicialização (Kali, chroot sem systemd)
+
+# Entrada no Kali a partir do Termux.
+su
+chroot /data/local/nhsystem/kali-arm64 /bin/bash
+
+# Em caso de problemas com o PATH herdado do Android.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+hash -r
+
+# Correção do diretório temporário no chroot.
+mkdir -p /tmp
+chmod 1777 /tmp
+export TMPDIR=/tmp
+export TMP=/tmp
+export TEMP=/tmp
+
+# Inicialização do banco de dados.
+mariadb-install-db --user=mysql --datadir=/var/lib/mysql --tmpdir=/tmp
+
+# Inicialização manual dos serviços do DVWA.
+mkdir -p /var/run/php
+php-fpm8.4 --daemonize
+nginx -c /etc/dvwa/nginx.conf
+
+# Iniciar/parar o DVWA (scripts do pacote).
+dvwa-start
+dvwa-stop
+
+# Verificação da instalação.
+dpkg -l | grep -E 'dvwa|mariadb-server|nginx'
+pgrep -a mariadbd
+pgrep -a mysqld
+nginx -t
+
+Medusa — consulta de módulos (Kali)
+
+# Lista os módulos disponíveis.
+medusa -d
+
+# Lista as opções do módulo web-form.
+medusa -M web-form -q
